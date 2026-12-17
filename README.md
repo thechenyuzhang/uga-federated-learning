@@ -4,6 +4,14 @@ A local app for campuses and research teams to fine-tune TinyLlama, combine scho
 
 **Stack:** Next.js + TypeScript, FastAPI + SQLite, and PyTorch + PEFT LoRA. No API key is required.
 
+## What changes when schools train together?
+
+Each school updates a copy of the same starting adapter. A larger training split gives that school's update more weight. The evaluation uses a different denominator, the number of held-out answer tokens. A school's contribution to the update and its contribution to the reported loss can therefore differ.
+
+In the [archived September experiment](docs/verification.md), the three schools supplied 19, 14 and 10 training examples. The first school contributed 19/43 of each aggregate. On 400 held-out answer tokens, the recorded pooled loss went from 4.43093 to 4.28511 and then 4.06142 over two rounds. This small synthetic run on one computer cannot establish how the method would perform with real institutions.
+
+For a CPU-only inspection without downloading model weights, start with [dataset processing](backend/data.py) and run `python3 -m unittest discover -s tests -p 'test_data_limits.py'`. It exercises the upload boundary with synthetic records. To review who can see the resulting model, use the [federation tests](tests/test_federation_api.py) with the backend test dependencies.
+
 ## Quick start
 
 Requires Node.js 20.9+ and Python 3.10+ (3.12 recommended), or `uv` to provision Python.
@@ -38,7 +46,7 @@ Both training forms include **Base model** and **Fine-tuning method** dropdowns.
 
 ## Dataset format
 
-Upload UTF-8 CSV or JSONL with `instruction` and `response` fields:
+Upload UTF-8 CSV or JSONL with `instruction` and `response` fields. A CSV header must name each field once. When instructions differ only in whitespace or case, the first response is retained. Here is one example row:
 
 ```json
 {"instruction":"Explain gravity.","response":"Gravity attracts objects with mass."}

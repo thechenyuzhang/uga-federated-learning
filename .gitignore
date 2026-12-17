@@ -12,3 +12,10 @@ __pycache__/
 tmp/
 *.tsbuildinfo
 next-env.d.ts
+
+# Local development files
+.eslintcache
+*.py[cod]
+.env.*
+!.env.example
+!.env.sample

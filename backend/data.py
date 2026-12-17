@@ -24,9 +24,24 @@ def parse_dataset(content: bytes, filename: str):
         raise ValueError("Save your dataset as UTF-8 text.") from None
     try:
         if filename.lower().endswith(".csv"):
-            raw = list(csv.DictReader(io.StringIO(text)))
+            reader = csv.DictReader(io.StringIO(text, newline=""), strict=True)
+            fields = reader.fieldnames or []
+            if len(fields) != len(set(fields)):
+                raise ValueError("Use a single column for each CSV header.")
+            raw = []
+            for row in reader:
+                if None in row:
+                    raise ValueError("A CSV row contains more fields than its header.")
+                raw.append(row)
+                if len(raw) > 500:
+                    break
         elif filename.lower().endswith(".jsonl"):
-            raw = [json.loads(line) for line in text.splitlines() if line.strip()]
+            raw = []
+            for line in io.StringIO(text, newline=None):
+                if line.strip():
+                    raw.append(json.loads(line))
+                    if len(raw) > 500:
+                        break
         else:
             raise ValueError(
                 "Choose a .jsonl or .csv file with instruction and response fields."
