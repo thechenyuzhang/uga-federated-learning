@@ -1,16 +1,29 @@
-# Campus: Collaborative AI Lab
+# Campus · How much should each school influence a shared model?
 
-A local app for campuses and research teams to fine-tune TinyLlama, combine school updates with federated averaging, evaluate results, and share model access. Includes three example institutions; workspace creation is not implemented yet.
+Three schools start from the same TinyLlama adapter, each with a different number of examples. This local research prototype runs real LoRA training, aggregation and evaluation sequentially on **one machine with synthetic data**. The schools simulate separate workspaces.
 
-**Stack:** Next.js + TypeScript, FastAPI + SQLite, and PyTorch + PEFT LoRA. No API key is required.
+![Three schools contribute 19, 14 and 10 training examples. Pooled answer loss changes from 4.43093 to 4.28511 and then 4.06142.](docs/project-overview.png)
 
-## What changes when schools train together?
+[Experiment log](docs/verification.md) · [Aggregation method](docs/federation.md) · [Training implementation](backend/ml.py)
 
-Each school updates a copy of the same starting adapter. A larger training split gives that school's update more weight. The evaluation uses a different denominator, the number of held-out answer tokens. A school's contribution to the update and its contribution to the reported loss can therefore differ.
+## Read the denominators before comparing schools
 
-In the [archived September experiment](docs/verification.md), the three schools supplied 19, 14 and 10 training examples. The first school contributed 19/43 of each aggregate. On 400 held-out answer tokens, the recorded pooled loss went from 4.43093 to 4.28511 and then 4.06142 over two rounds. This small synthetic run on one computer cannot establish how the method would perform with real institutions.
+The first school contributes 19 of 43 training examples, so it supplies **44.19%** of the weight in the aggregate. Evaluation uses another denominator. Each held-out answer token contributes to the pooled loss, regardless of the school that supplied it. The first school's share of those 400 tokens cannot be inferred from its training weight.
 
-For a CPU-only inspection without downloading model weights, start with [dataset processing](backend/data.py) and run `python3 -m unittest discover -s tests -p 'test_data_limits.py'`. It exercises the upload boundary with synthetic records. To review who can see the resulting model, use the [federation tests](tests/test_federation_api.py) with the backend test dependencies.
+The saved September run shows lower pooled loss after two rounds. Two useful comparisons are still missing from that observation alone. How would a single-school model do on the same evaluation set? Did every school improve, or did a gain on longer answers outweigh a loss elsewhere?
+
+## A design compromise in the shared adapter
+
+Averaging the two low-rank factors keeps their shapes fixed across rounds. When the averaged factors are multiplied, cross terms appear. The result can differ from averaging the dense updates directly. The [method notes](docs/federation.md) explain the distinction and the common starting checkpoint required for each round.
+
+## Inspect access without starting a training job
+
+The [access tests](tests/test_federation_api.py) and [verification record](docs/verification.md) cover the guest before sharing, after access is granted and after revocation. For a smaller check with no model download, run `python3 -m unittest discover -s tests -p 'test_data_limits.py'` from the root.
+
+**Keep the app local.** The architecture simulates institutional separation. It provides no secure aggregation or differential privacy. Model outputs can reveal training information. Use synthetic examples. A first live training or chat request downloads approximately 2.2 GB of weights.
+
+<details>
+<summary>Start the local lab and switch between school and guest roles</summary>
 
 ## Quick start
 
@@ -29,10 +42,10 @@ The first training or chat request downloads approximately 2.2 GB of model weigh
 
 All demo accounts use the password **`local-lab`**.
 
-| Role | Workspace | Capabilities |
-| --- | --- | --- |
-| Contributor | University of Georgia, Georgia Tech, or Emory University | Upload, train, evaluate, and manage sharing |
-| User | Research Guest | Try the base model and shared adapters; view shared metrics |
+| Role        | Workspace                                                | Capabilities                                                |
+| ----------- | -------------------------------------------------------- | ----------------------------------------------------------- |
+| Contributor | University of Georgia, Georgia Tech, or Emory University | Upload, train, evaluate, and manage sharing                 |
+| User        | Research Guest                                           | Try the base model and shared adapters; view shared metrics |
 
 1. Sign in as a Contributor and open **My institution**.
 2. Use the synthetic sample dataset or upload a CSV/JSONL file.
@@ -44,12 +57,20 @@ For a shared model, open **Federated learning** and create a collaboration. Join
 
 Both training forms include **Base model** and **Fine-tuning method** dropdowns. TinyLlama + LoRA is currently available; alternatives marked **Coming soon** are disabled.
 
+</details>
+
+<details>
+<summary>Inspect the data contract, storage limits and software tests</summary>
+
 ## Dataset format
 
 Upload UTF-8 CSV or JSONL with `instruction` and `response` fields. A CSV header must name each field once. When instructions differ only in whitespace or case, the first response is retained. Here is one example row:
 
 ```json
-{"instruction":"Explain gravity.","response":"Gravity attracts objects with mass."}
+{
+  "instruction": "Explain gravity.",
+  "response": "Gravity attracts objects with mass."
+}
 ```
 
 Limits: 6–500 rows with at least 6 unique instructions, 2 MB per file, 1,500 characters per field, and 256 tokens per formatted training example. Use synthetic or approved de-identified data; automated screening is incomplete.
@@ -69,3 +90,5 @@ npm run format:check
 ```
 
 See [verification results](docs/verification.md) for model measurements and browser checks, and [backend/ml.py](backend/ml.py) for the pinned model revision and training settings.
+
+</details>
